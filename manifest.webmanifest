@@ -1,11 +1,11 @@
 {
-  "id": "md-viewer-site",
+  "id": "md-viewer",
   "name": "עורך Markdown",
   "short_name": "עורך Markdown",
-  "description": "תצוגה, עריכה ושמירה של קובצי Markdown — בטלפון, בטאבלט ובמחשב",
+  "description": "תצוגה, עריכה ושמירה של קובצי Markdown",
   "lang": "he",
   "dir": "rtl",
-  "start_url": "./",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f6f7",
@@ -32,7 +32,7 @@
   ],
   "file_handlers": [
     {
-      "action": "./",
+      "action": "./app.html?launch=file",
       "accept": {
         "text/markdown": [
           ".md",
@@ -41,7 +41,15 @@
           ".mkd",
           ".mkdn"
         ]
-      }
+      },
+      "icons": [
+        {
+          "src": "icons/icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ],
+      "launch_type": "single-client"
     }
   ],
   "launch_handler": {

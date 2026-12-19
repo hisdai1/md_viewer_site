@@ -1,25 +1,22 @@
-const VERSION = "bfa1e2fdc587508c";
-const FILES = ["icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/icon.svg", "index.html", "look.js", "manifest.webmanifest", "vendor/assistant.pack.js", "vendor/emoji.js", "vendor/highlight-languages.min.js", "vendor/highlight.min.js", "vendor/katex/fonts/KaTeX_AMS-Regular.woff2", "vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2", "vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2", "vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2", "vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2", "vendor/katex/fonts/KaTeX_Main-Bold.woff2", "vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2", "vendor/katex/fonts/KaTeX_Main-Italic.woff2", "vendor/katex/fonts/KaTeX_Main-Regular.woff2", "vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2", "vendor/katex/fonts/KaTeX_Math-Italic.woff2", "vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2", "vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2", "vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2", "vendor/katex/fonts/KaTeX_Script-Regular.woff2", "vendor/katex/fonts/KaTeX_Size1-Regular.woff2", "vendor/katex/fonts/KaTeX_Size2-Regular.woff2", "vendor/katex/fonts/KaTeX_Size3-Regular.woff2", "vendor/katex/fonts/KaTeX_Size4-Regular.woff2", "vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2", "vendor/katex/katex.min.css", "vendor/katex/katex.min.js", "vendor/katex/katex.pack.js", "vendor/leaflet.pack.js", "vendor/marked-footnote.min.js", "vendor/marked.min.js", "vendor/mermaid.min.js", "vendor/purify.min.js", "vendor/three.pack.js", "vendor/topojson.pack.js"];
+const VERSION = "d1b23303ea526fd1";
+const FILES = ["app.html", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/icon.svg", "index.html", "look.js", "manifest-mobile.webmanifest", "manifest.webmanifest", "vendor/assistant.pack.js", "vendor/emoji.js", "vendor/highlight-languages.min.js", "vendor/highlight.min.js", "vendor/katex/fonts/KaTeX_AMS-Regular.woff2", "vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2", "vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2", "vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2", "vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2", "vendor/katex/fonts/KaTeX_Main-Bold.woff2", "vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2", "vendor/katex/fonts/KaTeX_Main-Italic.woff2", "vendor/katex/fonts/KaTeX_Main-Regular.woff2", "vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2", "vendor/katex/fonts/KaTeX_Math-Italic.woff2", "vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2", "vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2", "vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2", "vendor/katex/fonts/KaTeX_Script-Regular.woff2", "vendor/katex/fonts/KaTeX_Size1-Regular.woff2", "vendor/katex/fonts/KaTeX_Size2-Regular.woff2", "vendor/katex/fonts/KaTeX_Size3-Regular.woff2", "vendor/katex/fonts/KaTeX_Size4-Regular.woff2", "vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2", "vendor/katex/katex.min.css", "vendor/katex/katex.min.js", "vendor/katex/katex.pack.js", "vendor/leaflet.pack.js", "vendor/marked-footnote.min.js", "vendor/marked.min.js", "vendor/mermaid.min.js", "vendor/purify.min.js", "vendor/three.pack.js", "vendor/topojson.pack.js"];
 
-// The service worker of the installed app - on the computer (install_app.py) and on the site
-// (build_site.py, for a phone or a tablet).
+// The service worker of the editor's site (build_site.py) - the app on a phone, a tablet and the computer.
 //
-// Both put two constants before this file: VERSION, a hash of every file of the app, and FILES,
-// their paths from the app's folder. The worker keeps a copy of all of them, and answers every
-// request of the page from that copy - so the app starts and works without the network or the
-// installer's server. A change gives a new VERSION, so a new worker: install_app.py's page
-// registers sw.js?v=<VERSION>, and on the site the browser checks sw.js itself whenever the app
-// opens. The new worker keeps the new files and drops the old copy; the app shows them from its
-// next start.
+// build_site.py puts two constants before this file: VERSION, a hash of every file of the site, and FILES,
+// their paths from the site's folder. The worker keeps a copy of all of them, and answers every request of
+// the page from that copy - so the app starts and works without the network. A new build is a new VERSION,
+// so a new worker: the browser checks sw.js whenever the app opens, installs the new worker, which keeps the
+// new files and drops the old copy; the app shows them from its next start.
 //
-// The site shares its address (hisdai1.github.io) with other sites, and so their caches: the
-// worker drops only copies of its own (PREFIX), and answers only for its own folder (BASE).
+// The site shares its address (hisdai1.github.io) with other sites, and so their caches: the worker drops
+// only copies of its own (PREFIX), and answers only for its own folder (BASE).
 /* global VERSION, FILES */
 'use strict';
 
 const PREFIX = 'md-viewer-';
 const CACHE = PREFIX + VERSION;
-const BASE = new URL('./', self.location.href);   // the app's folder: / on the computer, /md_viewer_site/ on the site
+const BASE = new URL('./', self.location.href);   // the site's folder: /md_viewer_site/
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

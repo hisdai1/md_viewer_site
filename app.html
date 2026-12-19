@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>עורך Markdown</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<!-- the editor's look - theme and palette - before the strip is drawn; the palettes' numbers -->
+<script src="look.js"></script>
+<style>
+/* A strip of tabs, and under it one frame of index.html per tab: the window of the
+   installed app, and a page of its own when opened from disk. The colours are the
+   editor's (index.html), so the active tab runs into the editor's toolbar below it. */
+/* The palette's numbers - hue (--h), accent (--c), tint of the neutrals (--t) - come from look.js (#paletteCss). */
+:root {
+  --bg: oklch(.972 var(--t) var(--h));
+  --surface: oklch(.995 calc(var(--t) * .5) var(--h));
+  --surface-2: oklch(.935 calc(var(--t) * 1.4 + .004) var(--h));
+  --border: oklch(.905 calc(var(--t) * 1.8 + .004) var(--h));
+  --text: oklch(.3 .02 var(--h));
+  --text-muted: oklch(.46 .022 var(--h));
+  --primary: oklch(.49 var(--c) var(--h));
+  --dirty: #f0a52a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(.2 calc(var(--t) * .5 + .008) var(--h));
+    --surface: oklch(.235 calc(var(--t) * .5 + .01) var(--h));
+    --surface-2: oklch(.28 calc(var(--t) * .5 + .012) var(--h));
+    --border: oklch(.32 calc(var(--t) * .5 + .014) var(--h));
+    --text: oklch(.9 .012 var(--h));
+    --text-muted: oklch(.74 .018 var(--h));
+    --primary: oklch(.76 calc(var(--c) * .85) var(--h));
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(.2 calc(var(--t) * .5 + .008) var(--h));
+  --surface: oklch(.235 calc(var(--t) * .5 + .01) var(--h));
+  --surface-2: oklch(.28 calc(var(--t) * .5 + .012) var(--h));
+  --border: oklch(.32 calc(var(--t) * .5 + .014) var(--h));
+  --text: oklch(.9 .012 var(--h));
+  --text-muted: oklch(.74 .018 var(--h));
+  --primary: oklch(.76 calc(var(--c) * .85) var(--h));
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+}
+button { font: inherit; color: inherit; }
+
+#strip {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  height: 42px;
+  padding-inline: 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+#tabs {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  height: 100%;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 200px;
+  min-width: 156px;
+  height: 36px;
+  padding-inline: 12px 6px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--kit-r-sm) var(--kit-r-sm) 0 0;
+  color: var(--text-muted);
+  user-select: none;
+  cursor: default;
+}
+.tab:hover { background: var(--surface-2); }
+.tab.active {
+  height: 37px;
+  box-shadow: inset 0 3px var(--primary);
+  font-weight: 600;
+  margin-bottom: -1px;           /* over the strip's bottom line: the tab runs into the page */
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.tab .name {
+  height: 100%;
+  text-align: start;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+.tab .dot { display: none; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dirty); }
+.tab.dirty .dot { display: block; }
+.tab .close, #newTab {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tab .close { width: 28px; height: 28px; font-size: 18px; line-height: 1; }
+.tab .close:hover { background: var(--border); color: var(--text); }
+#newTab { align-self: center; width: 34px; height: 34px; margin-inline-start: 4px; font-size: 19px; line-height: 1; }
+#newTab:hover { background: var(--surface-2); color: var(--primary); }
+#strip button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+@media (pointer: coarse) {
+  #strip { height: 50px; }
+  .tab, .tab.active { flex-basis: 176px; height: 46px; padding-inline-end: 2px; }
+  .tab .close, #newTab { width: 44px; height: 44px; }
+}
+@media (forced-colors: active) {
+  .tab.active { border-top: 3px solid Highlight; }
+  .tab.dirty .dot { background: CanvasText; }
+}
+
+/* Every frame keeps the window's size - hidden ones too, so what they draw is measured right. */
+#stack { position: relative; flex: 1; min-height: 0; }
+#stack iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--bg);
+  visibility: hidden;
+}
+#stack iframe.shown { visibility: visible; }
+</style>
+</head>
+<body>
+<nav id="strip">
+  <div id="tabs" role="tablist" aria-label="לשוניות"></div>
+  <button id="newTab" type="button" title="לשונית חדשה" aria-label="לשונית חדשה">+</button>
+</nav>
+<main id="stack"></main>
+<script>
+(() => {
+  'use strict';
+
+  const APP_TITLE = 'עורך Markdown';
+  const NEW_TAB = 'לשונית חדשה';
+  const PAGE = 'index.html';
+  const strip = document.getElementById('tabs');
+  const stack = document.getElementById('stack');
+  const tabs = [];       // { frame, el, name, dirty, recent, fresh, live, gone, waiting }, in strip order
+  let active = null;
+
+  // ---------------------------------------------------------------- talking with the tabs
+
+  // The strip and the page in each tab talk in messages. A page opened from disk (file://) is,
+  // to the browser, a place of its own that no other page reaches into - messages still pass.
+  // Only a file from Finder is handed to a tab directly (openFile): that comes in the installed
+  // app alone, where the strip and its tabs share one address.
+  const MSG = 'mdvTabs';
+  const TARGET = location.protocol === 'file:' ? '*' : location.origin;   // a page from disk has no address to name
+  const answers = new Map();   // question number -> { t, resolve }
+  let asked = 0;
+
+  function ask(t, what) {
+    return new Promise((resolve) => {
+      answers.set(++asked, { t, resolve });
+      t.frame.contentWindow.postMessage({ [MSG]: what, n: asked }, TARGET);
+    });
+  }
+
+  addEventListener('message', (e) => {
+    const t = tabs.find((x) => x.frame.contentWindow === e.source);
+    const d = e.data;
+    if (!t || !d || typeof d !== 'object' || typeof d[MSG] !== 'string') return;
+    if (d[MSG] === 'ready') {
+      t.live = true;
+      t.gone = false;
+      settle(t);
+      t.frame.contentWindow.postMessage({ [MSG]: 'shell' }, TARGET);
+    } else if (d[MSG] === 'update') {
+      update(t, d);
+    } else if (d[MSG] === 'open' && typeof d.query === 'string' && /^\?recent=[^&#]+$/.test(d.query)) {
+      openRecent(d.query, d.here === true ? t : null);
+    } else if (d[MSG] === 'answer' && answers.has(d.n) && answers.get(d.n).t === t) {
+      answers.get(d.n).resolve(d.value);
+      answers.delete(d.n);
+    } else if (d[MSG] === 'pick' && PICKERS.includes(d.kind) && typeof d.key === 'string' && /^pick\.\w+$/.test(d.key)) {
+      showPicker(t, d.kind, d.key);
+    }
+  });
+
+  // ---------------------------------------------------------------- file pickers, for a tab from disk
+
+  // Opened from disk, a tab may not show a file picker - Chrome allows it only in the page that
+  // holds the frames - so it asks the strip. The click in the tab counts for the strip too, for a
+  // few seconds. The options come, and the chosen file or folder goes back, through the tab's
+  // IndexedDB (index.html: idb), which pages opened from disk share: a handle in a message
+  // arrives as nothing. The message only says the picker is done, or why it failed.
+  const PICKERS = ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker'];
+
+  // The database is the tab's: opened at the version it has, made only if no tab has made it yet,
+  // and closed after every use, so that a tab that upgrades it is never held up by the strip.
+  function withStore(mode, use) {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('md_viewer');
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('handles')) req.result.createObjectStore('handles');
+      };
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction('handles', mode);
+          const out = use(tx.objectStore('handles'));
+          tx.oncomplete = () => { db.close(); resolve(out.result); };
+          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new DOMException('', 'AbortError')); };
+        } catch (e) {
+          db.close();
+          reject(e);
+        }
+      };
+    });
+  }
+
+  async function showPicker(t, kind, key) {
+    let error = null;
+    try {
+      const asked = await withStore('readonly', (os) => os.get(key));
+      const result = await window[kind]((asked && asked.options) || {});
+      await withStore('readwrite', (os) => os.put({ result }, key));
+    } catch (e) {
+      error = { name: (e && e.name) || 'Error', message: (e && e.message) || String(e) };
+    }
+    if (t.frame.contentWindow) t.frame.contentWindow.postMessage({ [MSG]: 'picked', key, error }, TARGET);
+  }
+
+  // The page in a tab tells the strip what it shows: the document's name, whether it has unsaved
+  // edits, and the id its address names in the recently opened list.
+  function update(t, d) {
+    const info = {
+      name: typeof d.name === 'string' ? d.name : '',
+      dirty: !!d.dirty,
+      recent: typeof d.recent === 'string' ? d.recent : null,
+    };
+    const moved = t.recent !== info.recent;
+    Object.assign(t, info);
+    if (t.name) t.fresh = false;
+    paint(t);
+    if (t === active) setTitle();
+    if (moved) remember();
+  }
+
+  // Whether the tab's page is up: it says so once its script has run. A frame that loaded and said
+  // nothing has no page - it never came.
+  function ready(t) {
+    if (t.live || t.gone) return Promise.resolve(t.live);
+    return new Promise((resolve) => t.waiting.push(resolve));
+  }
+
+  function settle(t) {
+    for (const resolve of t.waiting.splice(0)) resolve(t.live);
+  }
+
+  // The page itself, in the installed app - null where the strip cannot reach it.
+  function pageOf(t) {
+    try { return t.frame.contentWindow.mdvTab || null; } catch (e) { return null; }
+  }
+
+  function paint(t) {
+    const label = t.name || NEW_TAB;
+    const name = t.el.querySelector('.name');
+    name.textContent = label;
+    name.setAttribute('aria-label', label + (t.dirty ? ' · לא נשמר' : ''));
+    t.el.querySelector('.close').setAttribute('aria-label', 'סגור לשונית ' + label);
+    t.el.title = label;
+    t.el.classList.toggle('dirty', !!t.dirty);
+    t.frame.title = label;
+  }
+
+  function setTitle() {
+    document.title = (calling ? CALL_MARK : '')
+      + (active && active.name ? (active.dirty ? '● ' : '') + active.name + ' · ' + APP_TITLE : APP_TITLE);
+  }
+
+  // ---------------------------------------------------------------- tabs
+
+  let nextTabId = 0;
+  function addTab(src, fresh) {
+    const frame = document.createElement('iframe');
+    frame.src = src;
+    const el = document.createElement('div');
+    el.className = 'tab';
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.dir = 'auto';
+    name.setAttribute('role', 'tab');
+    frame.id = 'document-' + ++nextTabId;
+    name.setAttribute('aria-controls', frame.id);
+    name.className = 'name';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.title = 'לא נשמר';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'close';
+    close.textContent = '×';
+    close.title = close.ariaLabel = 'סגור לשונית';
+    el.append(name, dot, close);
+    const t = { frame, el, name: '', dirty: false, recent: null, fresh: !!fresh, live: false, gone: false, waiting: [] };
+    // The page says it is up before its frame has loaded; a second is left for that word to arrive.
+    frame.addEventListener('load', () => setTimeout(() => {
+      if (!t.live) {
+        t.gone = true;
+        settle(t);
+      }
+    }, 1000));
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('.close')) return;
+      e.preventDefault();   // the focus goes into the tab's page, not to the strip
+      select(t);
+    });
+    // Pointer selection on press follows the native strip. Keyboard activation enters the page.
+    name.addEventListener('click', (e) => { if (!e.detail) select(t); });
+    name.addEventListener('keydown', (e) => {
+      const i = tabs.indexOf(t);
+      if (e.key === 'Delete') {
+        e.preventDefault();
+        closeTab(t);
+        return;
+      }
+      const next = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      select(target, true);
+    });
+    el.addEventListener('auxclick', (e) => { if (e.button === 1) closeTab(t); });
+    close.addEventListener('click', () => closeTab(t));
+    tabs.push(t);
+    strip.append(el);
+    stack.append(frame);
+    paint(t);
+    return t;
+  }
+
+  function select(t, inStrip = false) {
+    active = t;
+    for (const x of tabs) {
+      x.el.classList.toggle('active', x === t);
+      const name = x.el.querySelector('.name');
+      name.setAttribute('aria-selected', String(x === t));
+      name.tabIndex = x === t ? 0 : -1;
+      x.el.querySelector('.close').tabIndex = name.tabIndex;
+      x.frame.classList.toggle('shown', x === t);
+    }
+    t.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (inStrip) t.el.querySelector('.name').focus();
+    else t.frame.focus();
+    setTitle();
+    remember();
+  }
+
+  async function closeTab(t) {
+    if (!tabs.includes(t)) return;
+    if (await ready(t)) {
+      select(t);   // the question about unsaved edits is asked in the tab
+      if (!(await ask(t, 'canClose'))) return;
+    }
+    const i = tabs.indexOf(t);
+    if (i < 0) return;
+    tabs.splice(i, 1);
+    t.el.remove();
+    t.frame.remove();
+    if (!tabs.length) select(addTab(PAGE + '?launch=tab', true));
+    else if (active === t) select(tabs[Math.min(i, tabs.length - 1)]);
+    else remember();
+  }
+
+  // A file opened from Finder: the tab that has it, else an empty tab of its own. The handle goes
+  // to the page itself, not in a message: a copy of a handle is another object.
+  let opening = Promise.resolve();
+  function openFile(handle) {
+    opening = opening.then(async () => {
+      for (const t of tabs.slice()) {
+        const page = (await ready(t)) && pageOf(t);
+        if (page && (await page.claim(handle))) {
+          select(t);
+          return;
+        }
+      }
+      const t = active && active.fresh && !active.name && !active.dirty ? active : addTab(PAGE + '?launch=file', true);
+      t.fresh = false;   // taken: its name comes in a message, after the next file may already be here
+      select(t);
+      const page = (await ready(t)) && pageOf(t);
+      if (page) await page.open(handle);
+    }).catch(() => { /* the tab says what went wrong */ });
+    return opening;
+  }
+
+  // A file from the editor's list of recently opened files, or one opened in a tab that shows a
+  // document already: the tab that has it - its id names one file - else a tab of its own.
+  // from: the empty tab that asked for the file from its own list - it opens the file itself, unless
+  // another tab has it.
+  function openRecent(query, from) {
+    let id = null;
+    try { id = decodeURIComponent(query.slice('?recent='.length)); } catch (e) { /* not an id: a tab of its own */ }
+    const there = id && tabs.find((t) => t.recent === id);
+    if (there) {
+      select(there);
+      return;
+    }
+    if (from && id && !from.recent && !from.name) {
+      from.frame.contentWindow.postMessage({ [MSG]: 'openHere', query }, TARGET);
+      return;
+    }
+    const t = addTab(PAGE + query);
+    t.recent = id;   // before its page says so: the same file asked for again finds this tab
+    select(t);
+  }
+
+  document.getElementById('newTab').addEventListener('click', () => select(addTab(PAGE + '?launch=tab', true)));
+
+  // ---------------------------------------------------------------- the next start
+
+  // The tabs with a document, by their id in the recently opened list, and which one was in front.
+  function remember() {
+    const kept = tabs.filter((t) => t.recent);
+    try {
+      localStorage.setItem('mdv.tabs', JSON.stringify({ tabs: kept.map((t) => t.recent), active: kept.indexOf(active) }));
+    } catch (e) { /* storage unavailable - the next start opens one empty tab */ }
+  }
+
+  function restoreTabs() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('mdv.tabs') || 'null'); } catch (e) { /* none */ }
+    const ids = saved && Array.isArray(saved.tabs) ? saved.tabs.filter((x) => typeof x === 'string') : [];
+    const made = ids.map((id) => {
+      const t = addTab(PAGE + '?recent=' + encodeURIComponent(id));
+      t.recent = id;
+      return t;
+    });
+    if (!made.length) made.push(addTab(PAGE + '?launch=tab', true));
+    select(made[saved && saved.active >= 0 && saved.active < made.length ? saved.active : 0]);
+  }
+
+  // ---------------------------------------------------------------- theme
+
+  // The editor keeps its look in localStorage; a change in any tab reaches the strip as a storage event.
+  // look.js reads it - also SQL Viewer's look (sqlv.look) when opened from it, until a palette or mode is
+  // chosen here.
+  function applyTheme() {
+    if (window.mdvLook) window.mdvLook.apply();
+  }
+  addEventListener('storage', (e) => {
+    if (['mdv.theme', 'mdv.palette', 'sqlv.look', null].includes(e.key)) applyTheme();
+  });
+
+  // ---------------------------------------------------------------- one window
+
+  // A page that opens the editor in a browser tab of its own (SQL Viewer, from any of its tabs)
+  // wants one such window. Chrome lets a page reach only a window it opened itself, so from
+  // another tab of that page the window here cannot be brought to the front. Instead the page asks
+  // on a channel of the address whether a window is open ('who'), and this one answers ('here')
+  // whether it can be handed over: nothing unsaved, and every tab a file in the list of recently
+  // opened files, or empty - then it comes back whole in a new window, from mdv.tabs. The new
+  // window opens with ?handover=<the question's number> and says so ('took'), and this one closes.
+  // One that cannot be handed over is asked to show where it is ('call'): a bell in its title.
+  const ONE_WINDOW = 'mdv.window';
+  const CALL_MARK = '🔔 ';
+  const channel = 'BroadcastChannel' in window ? new BroadcastChannel(ONE_WINDOW) : null;
+  const offered = new Set();   // the questions answered "can be handed over"
+  let calling = false;
+  let callTimer = 0;
+
+  const canHandOver = () => tabs.every((t) => !t.dirty && (t.recent || !t.name));
+
+  // The bell blinks for a while, then stays until the window is looked at.
+  function call() {
+    let n = 0;
+    clearInterval(callTimer);
+    calling = true;
+    setTitle();
+    callTimer = setInterval(() => {
+      if (++n < 10) {
+        calling = !calling;
+      } else {
+        clearInterval(callTimer);
+        calling = document.hidden;
+      }
+      setTitle();
+    }, 1000);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !calling) return;
+    clearInterval(callTimer);
+    calling = false;
+    setTitle();
+  });
+
+  if (channel) {
+    channel.addEventListener('message', (e) => {
+      const d = e.data;
+      if (!d || typeof d !== 'object' || typeof d.mdvWindow !== 'string') return;
+      if (d.mdvWindow === 'who' && typeof d.n === 'string') {
+        const free = canHandOver();
+        if (free) {
+          remember();   // what the new window opens with
+          offered.add(d.n);
+        }
+        channel.postMessage({ mdvWindow: 'here', n: d.n, free });
+      } else if (d.mdvWindow === 'took' && offered.has(d.n)) {
+        offered.clear();
+        if (canHandOver()) window.close();   // changed since it answered: two windows, nothing lost
+      } else if (d.mdvWindow === 'call') {
+        call();
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- the kept copy
+
+  // The app is installed from the site (build_site.py, install_app.py), which keeps a copy of itself in the
+  // browser: sw.js, with the build's version in it. The browser asks for sw.js whenever the app opens; a new
+  // build is a new worker, which keeps the new files and drops the old copy - the app shows them from its
+  // next start, with nothing to run.
+  function keepAppCopy() {
+    if (location.protocol === 'file:' || !('serviceWorker' in navigator)) return;   // opened from disk: no app
+    navigator.serviceWorker.register('sw.js').catch(() => { /* no copy: the app still runs from the network */ });
+  }
+
+  // ---------------------------------------------------------------- start
+
+  applyTheme();
+  restoreTabs();
+  const handover = new URLSearchParams(location.search).get('handover');
+  if (handover && channel) channel.postMessage({ mdvWindow: 'took', n: handover });   // the old window closes
+  // Files opened from Finder - also into a window that is already open (launch_handler in the manifest).
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer((params) => {
+      for (const h of (params && params.files) || []) if (h.kind === 'file') openFile(h);
+    });
+  }
+  if (location.search) history.replaceState(null, '', location.pathname);   // a reload brings back the tabs, not the launch
+  keepAppCopy();
+})();
+</script>
+</body>
+</html>

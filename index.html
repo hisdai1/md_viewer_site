@@ -6,6 +6,13 @@
 <title>עורך Markdown</title>
 <link rel="icon" id="favicon" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+// A phone or a tablet installs the editor alone; a computer, the tab strip (build_site.py). An iPad may ask for
+// the computer's site, and then calls itself a Mac - with a touch screen.
+if (/iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  document.querySelector('link[rel=manifest]').href = 'manifest-mobile.webmanifest';
+}
+</script>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1744,6 +1751,15 @@ window.mdvLive = (() => {
   const APP_TITLE = 'עורך Markdown';
   const UNTITLED = 'ללא שם.md';
   const HAS_FS = 'showOpenFilePicker' in window && 'showSaveFilePicker' in window;
+  const CAN_FOLDER = 'showDirectoryPicker' in window;
+  // A phone or a tablet (an iPad may ask for the computer's site, and then calls itself a Mac). On an iPhone or
+  // an iPad no browser writes to a file or opens a folder - every one of them is Safari's engine - so there a
+  // browser is never recommended: saving hands a copy to the system's share sheet, where one picks the place
+  // ("Save to Files"), and the folder's controls are not shown at all.
+  const MOBILE = /iPhone|iPad|iPod|Android/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const SHARES = !HAS_FS && MOBILE && typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+  const NO_FOLDER = MOBILE && !CAN_FOLDER;
   // In the tab strip (app.html) - the installed app's window, or the page opened from disk - each
   // tab is this page in a frame. They talk in messages (toShell, and "tab strip" below).
   const FRAMED = window.parent !== window;
@@ -2269,7 +2285,7 @@ window.mdvLive = (() => {
     if (whereFor !== state.handle && whereOpen()) renderWhere();   // another document came while the panel is open
     const saveState = !state.open ? '' : writing ? 'writing' : dirty ? 'dirty' : state.handle ? 'saved' : state.file ? 'copy' : '';
     if (ui.saveState.dataset.state !== saveState) {
-      ui.saveState.textContent = { writing: 'שומר…', dirty: '● לא נשמר', saved: 'נשמר', copy: 'עותק לקריאה' }[saveState] || '';
+      ui.saveState.textContent = { writing: 'שומר…', dirty: '● לא נשמר', saved: 'נשמר', copy: 'נפתח כעותק' }[saveState] || '';
     }
     // the moment the edits reach the disk, the mark says so
     if (saveState === 'saved' && ['dirty', 'writing'].includes(ui.saveState.dataset.state)) {
@@ -4085,7 +4101,7 @@ window.mdvLive = (() => {
     if (!handle) {
       if (state.file) {
         parts.push(pathRow('שם הקובץ', state.name),
-          whereNote('הקובץ נפתח כעותק לקריאה, ומהעותק הדפדפן לא יודע איפה הקובץ נמצא בדיסק.'));
+          whereNote('הקובץ נפתח כעותק, ולכן הדפדפן לא יודע איפה הקובץ נמצא בדיסק.'));
       } else {
         parts.push(whereNote('המסמך עוד לא נשמר בקובץ, ולכן אין לו מסלול. אחרי „שמור בשם” הוא יופיע כאן.'));
       }
@@ -4560,19 +4576,45 @@ window.mdvLive = (() => {
     return true;
   }
 
-  function download() {
-    const url = URL.createObjectURL(new Blob([diskText(editor.value)], { type: 'text/markdown;charset=utf-8' }));
+  // A copy out of a page whose browser writes to no file: through the share sheet on a phone or a tablet, else
+  // downloaded. Says how it went - 'shared' or 'downloaded' - or false when the sheet was closed and nothing went.
+  async function handOver(blob, name) {
+    if (SHARES) {
+      const files = [new File([blob], name, { type: blob.type.split(';')[0] })];
+      if (navigator.canShare({ files })) {
+        try {
+          await navigator.share({ files });
+          return 'shared';
+        } catch (e) {
+          if (e.name === 'AbortError') return false;
+          // the tap's permission spent on the way, or no sheet after all: downloaded below
+        }
+      }
+    }
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = state.name || UNTITLED;
+    a.download = name;
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    state.savedText = editor.value;
+    return 'downloaded';
+  }
+
+  async function download() {
+    const text = editor.value;
+    const sent = await handOver(new Blob([diskText(text)], { type: 'text/markdown;charset=utf-8' }), state.name || UNTITLED);
+    if (!sent) {
+      toast('השמירה בוטלה. השינויים נשארו כאן.');
+      return false;
+    }
+    state.savedText = text;
     updateChrome();
     writeDraft();
-    toast('הדפדפן הזה אינו כותב לקובץ עצמו, ולכן הורד עותק לתיקיית ההורדות');
+    toast(sent === 'shared' ? 'העותק הועבר למקום שבחרת'
+      : MOBILE ? 'הורד עותק לתיקיית ההורדות'
+        : 'הדפדפן הזה אינו כותב לקובץ עצמו, ולכן הורד עותק לתיקיית ההורדות');
     return true;
   }
 
@@ -4706,8 +4748,9 @@ window.mdvLive = (() => {
   // near: a file handle whose folder the picker starts in (the path panel). The toolbar's button hands
   // its click event, which is no handle: the picker starts where it was last time.
   async function openFolder(near) {
-    if (!('showDirectoryPicker' in window)) {
-      toast('הדפדפן הזה אינו מאפשר לפתוח תיקייה. פתח את הדף בכרום.', 'error');
+    if (!CAN_FOLDER) {
+      toast(NO_FOLDER ? 'בטלפון ובטאבלט הדפדפן לא פותח תיקייה. אפשר לפתוח קובץ אחד בכל פעם.'
+        : 'הדפדפן הזה אינו מאפשר לפתוח תיקייה. פתח את הדף בכרום.', 'error');
       return;
     }
     let dir;
@@ -4934,7 +4977,7 @@ window.mdvLive = (() => {
   const SIDE_PANES = ['outline', 'files', 'recent'];
 
   function showSidePane(name, keep = true) {
-    const p = SIDE_PANES.includes(name) && (name !== 'recent' || HAS_FS) ? name : 'outline';
+    const p = SIDE_PANES.includes(name) && (name !== 'recent' || HAS_FS) && (name !== 'files' || !NO_FOLDER) ? name : 'outline';
     document.querySelectorAll('.side-tabs [data-side]').forEach((b) => {
       const selected = b.dataset.side === p;
       b.setAttribute('aria-selected', String(selected));
@@ -6045,9 +6088,9 @@ window.mdvLive = (() => {
     const fromSqlViewer = !!window.mdvLook.host();
     const list = [
       ['קובץ', 'פתח קובץ…', 'O', true, openFile],
-      ['קובץ', 'פתח תיקייה…', 'Shift O', 'showDirectoryPicker' in window, openFolder],
+      ['קובץ', 'פתח תיקייה…', 'Shift O', CAN_FOLDER, openFolder],
       ['קובץ', 'מסמך חדש', '', true, newDocument],
-      ['קובץ', HAS_FS ? 'שמור' : 'הורדת עותק', 'S', open && !writing, save],
+      ['קובץ', HAS_FS ? 'שמור' : SHARES ? 'שמירת עותק…' : 'הורדת עותק', 'S', open && !writing, save],
       ['קובץ', 'שמור בשם…', 'Shift S', open && HAS_FS && !writing, saveAs],
       ['קובץ', 'טען שוב מהדיסק', '', !!state.handle && !writing, reloadFromDisk],
       ['קובץ', 'הדפסה או PDF…', 'P', open, printDocument],
@@ -6061,7 +6104,7 @@ window.mdvLive = (() => {
       ['תצוגה', 'מצב עריכה', '', true, () => setMode('edit')],
       ['תצוגה', 'הצד: הצג או הסתר', '', true, () => showSidebar(!document.body.classList.contains('with-sidebar'))],
       ['תצוגה', 'הצד: מתאר המסמך', '', true, () => { showSidebar(true); showSidePane('outline'); }],
-      ['תצוגה', 'הצד: קבצי התיקייה', '', true, () => { showSidebar(true); showSidePane('files'); }],
+      ['תצוגה', 'הצד: קבצי התיקייה', '', !NO_FOLDER, () => { showSidebar(true); showSidePane('files'); }],
       ['תצוגה', 'הצד: אחרונים', '', HAS_FS, () => { showSidebar(true); showSidePane('recent'); }],
       ['מראה', 'מצב בהיר', '', true, () => setTheme('light')],
       ['מראה', 'מצב כהה', '', true, () => setTheme('dark')],
@@ -6392,15 +6435,8 @@ window.mdvLive = (() => {
         await w.close();
         toast('יוצא ל־' + handle.name);
       } else {
-        const url = URL.createObjectURL(new Blob([page], { type: 'text/html;charset=utf-8' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        toast('הדף הורד לתיקיית ההורדות');
+        const sent = await handOver(new Blob([page], { type: 'text/html;charset=utf-8' }), name);
+        if (sent) toast(sent === 'shared' ? 'הדף הועבר למקום שבחרת' : 'הדף הורד לתיקיית ההורדות');
       }
     } catch (e) {
       toast('הייצוא נכשל: ' + e.message, 'error');
@@ -6872,8 +6908,8 @@ window.mdvLive = (() => {
 
   // ---------------------------------------------------------------- installed app
 
-  // install_app.py serves the page at a local address, where Chrome installs it as
-  // an app that opens Markdown files from Finder. Its window is app.html - the tab
+  // On the computer the app is installed from the site (install_app.py), and opens
+  // Markdown files from Finder or Explorer. Its window is app.html - the tab
   // strip - and every tab is this page in a frame. A tab made for a file, or by the
   // + button, has ?launch= in its address, and offers no earlier document.
   const LAUNCHED = new URLSearchParams(location.search).has('launch');
@@ -7001,16 +7037,28 @@ window.mdvLive = (() => {
     ui.btnSave.title = 'שמירה לקובץ (' + keyLabel('S') + ')';
     $('btnCmd').title = 'חיפוש פקודה, קובץ או כותרת (' + keyLabel('K') + ')';
     ui.fsNote.hidden = HAS_FS;
+    if (MOBILE) {
+      ui.fsNote.textContent = SHARES
+        ? 'בטלפון ובטאבלט הדפדפן לא כותב לקובץ שנפתח. בשמירה נפתח חלון השיתוף של המכשיר, ושם בוחרים לאן לשמור את העותק, למשל „שמירה בקבצים”.'
+        : 'בטלפון ובטאבלט הדפדפן לא כותב לקובץ שנפתח, ולכן השמירה מורידה עותק.';
+    }
     if (!HAS_FS) {
       document.querySelector('[data-side="recent"]').hidden = true;
-      document.querySelector('.side-tabs').style.gridTemplateColumns = 'repeat(2, 1fr)';
-      ui.btnSave.title = 'הורדת עותק (' + keyLabel('S') + ')';
+      ui.btnSave.title = (SHARES ? 'שמירת עותק: בחירת מקום בחלון השיתוף (' : 'הורדת עותק (') + keyLabel('S') + ')';
       ui.btnSaveAs.title = ui.btnSaveAs.dataset.label = 'הורדת עותק';
+      ui.btnSaveAs.hidden = MOBILE;   // on a phone it is the same as saving
     }
-    if (!('showDirectoryPicker' in window)) {
+    if (NO_FOLDER) {
+      // nothing a folder could be opened with, here or in another browser of the device
+      $('btnOpenFolder').hidden = document.querySelector('[data-action="folder"]').hidden = true;
+      document.querySelector('[data-side="files"]').hidden = true;
+    } else if (!CAN_FOLDER) {
       $('btnOpenFolder').disabled = document.querySelector('[data-action="folder"]').disabled = true;
       document.querySelector('[data-action="folder"] small').textContent = 'זמין בדפדפן Chrome';
     }
+    const sideTabs = document.querySelectorAll('.side-tabs [data-side]:not([hidden])').length;
+    document.querySelector('.side-tabs').style.gridTemplateColumns = 'repeat(' + sideTabs + ', 1fr)';
+    document.querySelector('.side-tabs').hidden = sideTabs < 2;   // the outline alone: no tabs to choose from
     document.querySelectorAll('.bar-icon, #fmtBar [data-fmt], .find-btn, .size-row button, #btnRescan').forEach((b) => {
       if (!b.hasAttribute('aria-label')) {
         const short = b.textContent.trim();
