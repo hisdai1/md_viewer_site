@@ -1,7 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- The tab icon at the proportions of a Mac app icon: the square fills 824 of 1024. -->
-  <g transform="translate(16 16) scale(0.858) translate(-16 -16)">
-    <rect x="1" y="1" width="30" height="30" rx="7" fill="#1a9db5"/>
-    <path d="M5.5 22.5V9.5l5 6.5 5-6.5v13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 24.6l1.1-4.6 7.6-7.6a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5l-7.6 7.6z" fill="#fff"/>
+  <defs>
+    <linearGradient id="mdInk" x1=".15" y1="0" x2=".82" y2="1">
+      <stop stop-color="#12b6bc"/><stop offset=".52" stop-color="#0874bc"/><stop offset="1" stop-color="#253491"/>
+    </linearGradient>
+    <linearGradient id="mdFold" x1=".8" y1=".3" x2=".55" y2=".86">
+      <stop stop-color="#75cbff"/><stop offset="1" stop-color="#f3ffff"/>
+    </linearGradient>
+    <linearGradient id="mdTip" x1="0" y1="0" x2=".4" y2="1">
+      <stop stop-color="#00c5c8"/><stop offset="1" stop-color="#74ffe1"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7.25" fill="url(#mdInk)"/>
+  <g>
+    <path fill="url(#mdFold)" d="M4.5 9a2 2 0 0 1 2-2h3v16a2 2 0 0 1-2 2h-3Z"/>
+    <path fill="url(#mdTip)" d="M20.5 7h3a2 2 0 0 1 2 2v10.5h3.25l-5.02 5.8a.96.96 0 0 1-1.46 0l-5.02-5.8h3.25Z"/>
+    <path fill="white" d="M4.5 9a2 2 0 0 1 2-2h2.2a2.2 2.2 0 0 1 1.76.88L15 13.5l4.54-5.62A2.2 2.2 0 0 1 21.3 7h2.2a2 2 0 0 1 2 2v.2L16 19a1.4 1.4 0 0 1-2 0L4.5 9.2Z"/>
   </g>
 </svg>
